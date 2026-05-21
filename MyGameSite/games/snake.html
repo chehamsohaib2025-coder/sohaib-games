@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>تحدي الدودة - PC & Mobile</title>
+    <style>
+        * {
+            touch-action: pan-x pan-y;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #0a0a0a;
+            color: white;
+            text-align: center;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            position: relative;
+            display: inline-block;
+        }
+
+        canvas {
+            background: #000;
+            border: 3px solid #3498db;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(52, 152, 219, 0.4);
+            max-width: 95vw;
+            height: auto;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            z-index: 10;
+        }
+
+        .start-btn {
+            padding: 12px 35px;
+            font-size: 22px;
+            background: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .start-btn:active {
+            transform: scale(0.95);
+        }
+
+        .info-panel {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 12px 20px;
+            border-radius: 50px;
+            margin-bottom: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .stat-box {
+            display: inline-block;
+            font-size: 18px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 5px 15px;
+            border-radius: 30px;
+        }
+
+        .level-tag {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+
+        .home-btn {
+            color: #3498db;
+            text-decoration: none;
+            border: 1px solid #3498db;
+            padding: 8px 25px;
+            border-radius: 30px;
+            display: inline-block;
+            margin-top: 15px;
+            transition: 0.2s;
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .home-btn:active {
+            background: #3498db;
+            color: white;
+        }
+
+        /* أزرار التحكم باللمس للهواتف */
+        .touch-arrows {
+            display: none;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        .arrow-btn {
+            width: 65px;
+            height: 65px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #3498db;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 35px;
+            cursor: pointer;
+            transition: 0.1s;
+            color: white;
+        }
+
+        .arrow-btn:active {
+            background: #3498db;
+            transform: scale(0.95);
+        }
+
+        .pc-hint {
+            font-size: 13px;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        @media (max-width: 768px) {
+            .touch-arrows {
+                display: flex;
+            }
+
+            .pc-hint {
+                display: none;
+            }
+
+            .stat-box {
+                font-size: 14px;
+                padding: 3px 12px;
+            }
+
+            .arrow-btn {
+                width: 55px;
+                height: 55px;
+                font-size: 30px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="info-panel">
+        <div class="stat-box">🍎 النقاط: <span id="score">0</span></div>
+        <div class="stat-box">📊 المستوى: <span id="level" class="level-tag">1</span></div>
+        <div class="stat-box">🏆 الأعلى: <span id="highScore">0</span></div>
+    </div>
+
+    <div class="container">
+        <div id="startScreen">
+            <h2 style="color: #3498db;">🐍 الدودة الجائعة</h2>
+            <p style="color: #aaa;">استخدم الأسهم للتحرك</p>
+            <button class="start-btn" onclick="startGame()">▶ ابدأ اللعب</button>
+        </div>
+        <canvas id="snakeCanvas" width="400" height="400"></canvas>
+    </div>
+
+    <div class="touch-arrows">
+        <div class="arrow-btn" onclick="setDirection('UP')">▲</div>
+        <div class="arrow-btn" onclick="setDirection('LEFT')">◀</div>
+        <div class="arrow-btn" onclick="setDirection('DOWN')">▼</div>
+        <div class="arrow-btn" onclick="setDirection('RIGHT')">▶</div>
+    </div>
+
+    <div class="pc-hint">⌨️ استخدم أسهم لوحة المفاتيح للتحكم</div>
+    <a href="../index.html" class="home-btn">🏠 العودة للرئيسية</a>
+
+    <script>
+        const canvas = document.getElementById("snakeCanvas");
+        const ctx = canvas.getContext("2d");
+        const startScreen = document.getElementById("startScreen");
+        const box = 20;
+
+        let score, level, snake, food, walls, d, nextD, gameLoop;
+        let gameActive = false;
+
+        function initGame() {
+            score = 0;
+            level = 1;
+            snake = [{ x: 10 * box, y: 10 * box }];
+            food = { x: 15 * box, y: 5 * box };
+            walls = [];
+            d = "RIGHT";
+            nextD = "RIGHT";
+            document.getElementById("score").innerText = score;
+            document.getElementById("level").innerText = level;
+            document.getElementById("highScore").innerText = localStorage.getItem("snakeHighScore") || 0;
+            loadLevel(1);
+        }
+
+        function setDirection(dir) {
+            if (!gameActive) return;
+            if ((dir === "RIGHT" && d !== "LEFT") ||
+                (dir === "LEFT" && d !== "RIGHT") ||
+                (dir === "UP" && d !== "DOWN") ||
+                (dir === "DOWN" && d !== "UP")) {
+                nextD = dir;
+            }
+        }
+
+        // للكمبيوتر
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowLeft") setDirection("LEFT");
+            else if (e.key === "ArrowUp") setDirection("UP");
+            else if (e.key === "ArrowRight") setDirection("RIGHT");
+            else if (e.key === "ArrowDown") setDirection("DOWN");
+        });
+
+        function startGame() {
+            initGame();
+            startScreen.style.display = "none";
+            gameActive = true;
+            if (gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(draw, 130);
+        }
+
+        function loadLevel(lvl) {
+            walls = [];
+            if (lvl === 2) {
+                for (let i = 5; i < 15; i++) walls.push({ x: i * box, y: 10 * box });
+            } else if (lvl === 3) {
+                for (let i = 0; i < 6; i++) {
+                    walls.push({ x: i * box, y: 4 * box });
+                    walls.push({ x: (19 - i) * box, y: 15 * box });
+                }
+            } else if (lvl === 4) {
+                for (let i = 0; i < 20; i += 4) {
+                    walls.push({ x: i * box, y: 8 * box });
+                    walls.push({ x: i * box, y: 12 * box });
+                }
+            } else if (lvl === 5) {
+                for (let i = 0; i < 20; i += 2) {
+                    walls.push({ x: i * box, y: 5 * box });
+                    walls.push({ x: (19 - i) * box, y: 14 * box });
+                }
+            }
+        }
+
+        function draw() {
+            if (!gameActive) return;
+
+            d = nextD;
+
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // الجدران
+            ctx.fillStyle = "#e67e22";
+            walls.forEach(w => {
+                ctx.fillRect(w.x, w.y, box - 2, box - 2);
+                ctx.fillStyle = "#e67e22";
+            });
+
+            // طعام
+            ctx.fillStyle = "#e74c3c";
+            ctx.beginPath();
+            ctx.arc(food.x + box / 2, food.y + box / 2, box / 2 - 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // الدودة
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#2ecc71" : "#27ae60";
+                ctx.fillRect(snake[i].x, snake[i].y, box - 2, box - 2);
+                // عيون
+                if (i == 0) {
+                    ctx.fillStyle = "white";
+                    ctx.fillRect(snake[i].x + box - 6, snake[i].y + 4, 3, 3);
+                    ctx.fillRect(snake[i].x + box - 6, snake[i].y + box - 7, 3, 3);
+                }
+            }
+
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            if (d == "LEFT") snakeX -= box;
+            if (d == "UP") snakeY -= box;
+            if (d == "RIGHT") snakeX += box;
+            if (d == "DOWN") snakeY += box;
+
+            if (snakeX == food.x && snakeY == food.y) {
+                score++;
+                document.getElementById("score").innerText = score;
+
+                // توليد طعام جديد
+                let newFood = false;
+                while (!newFood) {
+                    let fx = Math.floor(Math.random() * 20) * box;
+                    let fy = Math.floor(Math.random() * 20) * box;
+                    let collide = false;
+                    for (let s of snake) if (s.x === fx && s.y === fy) collide = true;
+                    for (let w of walls) if (w.x === fx && w.y === fy) collide = true;
+                    if (!collide) {
+                        food = { x: fx, y: fy };
+                        newFood = true;
+                    }
+                }
+
+                if (score % 5 === 0 && level < 10) {
+                    level++;
+                    document.getElementById("level").innerText = level;
+                    loadLevel(level);
+                }
+            } else {
+                snake.pop();
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+
+            let hitWall = walls.some(w => w.x === snakeX && w.y === snakeY);
+            if (snakeX < 0 || snakeX >= canvas.width || snakeY < 0 || snakeY >= canvas.height || hitWall || collision(newHead, snake)) {
+                gameOver();
+                return;
+            }
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x == array[i].x && head.y == array[i].y) return true;
+            }
+            return false;
+        }
+
+        function gameOver() {
+            gameActive = false;
+            clearInterval(gameLoop);
+            let hi = localStorage.getItem("snakeHighScore") || 0;
+            if (score > hi) {
+                localStorage.setItem("snakeHighScore", score);
+                alert("🎉 رقم قياسي جديد! 🎉\nالمستوى: " + level + "\nالنقاط: " + score);
+            } else {
+                alert("💀 انتهت اللعبة!\nالمستوى: " + level + "\nالنقاط: " + score);
+            }
+            startScreen.style.display = "flex";
+        }
+
+        document.getElementById("highScore").innerText = localStorage.getItem("snakeHighScore") || 0;
+    </script>
+</body>
+
+</html>

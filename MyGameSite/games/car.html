@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>سباق المحترفين - PC & Mobile</title>
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <style>
+        * {
+            touch-action: pan-x pan-y;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', sans-serif;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            text-align: center;
+            color: #f1c40f;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .stats {
+            background: rgba(0, 0, 0, 0.85);
+            padding: 8px 20px;
+            border-radius: 40px;
+            display: inline-block;
+            font-size: 16px;
+            border: 1px solid #f1c40f;
+            backdrop-filter: blur(5px);
+        }
+
+        /* أزرار التحكم باللمس - تظهر فقط على الهواتف */
+        .touch-controls {
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: none;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #3498db;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: 0.1s;
+            backdrop-filter: blur(5px);
+            color: white;
+            font-weight: bold;
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+            background: #3498db;
+        }
+
+        .bottom-btns {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 20;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 20px;
+            border-radius: 50px;
+            backdrop-filter: blur(5px);
+        }
+
+        .bottom-btns button {
+            padding: 10px 25px;
+            border-radius: 30px;
+            border: none;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .bottom-btns button:active {
+            transform: scale(0.95);
+        }
+
+        #shop-ui {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.98);
+            display: none;
+            z-index: 100;
+            color: white;
+            padding: 20px;
+            overflow-y: auto;
+            text-align: center;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 12px;
+            margin-top: 20px;
+            padding-bottom: 80px;
+        }
+
+        .card {
+            background: #111;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .card:active {
+            transform: scale(0.98);
+        }
+
+        .card.active {
+            border-color: #f1c40f;
+            background: #1a1a2e;
+        }
+
+        .card button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 8px;
+            border-radius: 25px;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        #bonus {
+            position: fixed;
+            left: 50%;
+            top: 40%;
+            transform: translateX(-50%);
+            color: #2ecc71;
+            font-size: 45px;
+            display: none;
+            text-shadow: 0 0 10px #000;
+            z-index: 30;
+            white-space: nowrap;
+            font-weight: bold;
+        }
+
+        /* تلميحات للكمبيوتر */
+        .pc-hint {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #888;
+            z-index: 15;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 768px) {
+            .touch-controls {
+                display: flex;
+            }
+
+            .pc-hint {
+                display: none;
+            }
+
+            .control-btn {
+                width: 60px;
+                height: 60px;
+                font-size: 35px;
+            }
+
+            .stats {
+                font-size: 13px;
+                padding: 5px 15px;
+            }
+
+            .bottom-btns button {
+                padding: 8px 18px;
+                font-size: 14px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .control-btn {
+                width: 55px;
+                height: 55px;
+                font-size: 30px;
+            }
+
+            .stats {
+                font-size: 11px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="ui">
+        <div class="stats">
+            🪙 <span id="c">0</span> | 🚀 <span id="d">0</span> م | ⚡ <span id="s-display">0</span>
+        </div>
+    </div>
+    <div id="bonus">+100 🪙</div>
+
+    <div class="pc-hint">⌨️ استخدام الأسهم ← → للتحكم</div>
+
+    <div id="shop-ui">
+        <h2>🏎️ متجر السيارات</h2>
+        <div id="g" class="grid"></div>
+        <button
+            style="background:#e74c3c; color:white; margin:20px auto; padding:12px 40px; border:none; border-radius:30px; font-size:16px; cursor:pointer"
+            onclick="tShop()">إغلاق</button>
+    </div>
+
+    <div class="touch-controls">
+        <div class="control-btn" id="left-btn" ontouchstart="moveLeft(true)" ontouchend="moveLeft(false)"
+            onmousedown="moveLeft(true)" onmouseup="moveLeft(false)">◀</div>
+        <div class="control-btn" id="right-btn" ontouchstart="moveRight(true)" ontouchend="moveRight(false)"
+            onmousedown="moveRight(true)" onmouseup="moveRight(false)">▶</div>
+    </div>
+
+    <div class="bottom-btns">
+        <button id="p-btn" style="background:#e74c3c; color:white" onclick="tPause()">⏸ إيقاف</button>
+        <button style="background:#2ecc71; color:white" onclick="tShop()">🛒 المتجر</button>
+        <button style="background:#3498db; color:white" onclick="goHome()">🏠 الرئيسية</button>
+    </div>
+
+    <script>
+        let coins = parseInt(localStorage.getItem('carCoins')) || 0;
+        let owned = JSON.parse(localStorage.getItem('ownedCars')) || [0];
+        let cur = parseInt(localStorage.getItem('curCar')) || 0;
+
+        let baseSpeed = 0.05;
+        let accel = 0;
+        let dist = 0, active = true, paused = false, enemies = [];
+        let moveLeftFlag = false, moveRightFlag = false;
+        let gameLoopId = null;
+
+        const cars = [
+            { n: "هيونداي", p: 0, c: 0x3498db, top: 0.18 }, { n: "تويوتا", p: 500, c: 0x2ecc71, top: 0.19 },
+            { n: "نيسان", p: 1500, c: 0xe74c3c, top: 0.20 }, { n: "BMW", p: 3000, c: 0x9b59b6, top: 0.21 },
+            { n: "مرسيدس", p: 6000, c: 0x34495e, top: 0.22 }, { n: "بيجو", p: 10000, c: 0xbdc3c7, top: 0.23 },
+            { n: "بورشه", p: 15000, c: 0xd35400, top: 0.24 }, { n: "فيراري", p: 22000, c: 0xc0392b, top: 0.25 },
+            { n: "لامبو", p: 30000, c: 0xf1c40f, top: 0.26 }, { n: "ماكلارين", p: 45000, c: 0xe67e22, top: 0.27 },
+            { n: "بوغاتي", p: 65000, c: 0x2980b9, top: 0.28 }, { n: "رولز", p: 90000, c: 0xecf0f1, top: 0.29 },
+            { n: "البرق", p: 120000, c: 0x1abc9c, top: 0.30 }, { n: "الأسطورة", p: 160000, c: 0x111111, top: 0.31 },
+            { n: "اودي", p: 250000, c: 0xd4af37, top: 0.32 }
+        ];
+
+        const scene = new THREE.Scene();
+        const cam = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const ren = new THREE.WebGLRenderer({ antialias: true });
+        ren.setSize(window.innerWidth, window.innerHeight);
+        ren.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(ren.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 1));
+        scene.add(new THREE.DirectionalLight(0xffffff, 0.8));
+
+        const roadMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(20, 2000), roadMat);
+        road.rotation.x = -Math.PI / 2;
+        scene.add(road);
+
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        for (let i = -100; i < 100; i += 5) {
+            const line = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 2), lineMat);
+            line.position.set(0, 0.05, i);
+            scene.add(line);
+        }
+
+        let player;
+        function buildP() {
+            if (player) scene.remove(player);
+            player = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 3), new THREE.MeshLambertMaterial({ color: cars[cur].c }));
+            player.position.y = 0.3;
+            scene.add(player);
+        }
+        buildP();
+        cam.position.set(0, 6, 11);
+        cam.lookAt(0, 0, -5);
+
+        function spawn() {
+            if (Math.random() < 0.035) {
+                const isB = Math.random() < 0.15;
+                const en = new THREE.Mesh(new THREE.BoxGeometry(isB ? 2 : 1.4, isB ? 1.8 : 0.7, isB ? 8 : 3), new THREE.MeshLambertMaterial({ color: Math.random() * 0xffffff }));
+                en.position.set((Math.random() - 0.5) * 16, isB ? 0.9 : 0.3, -130);
+                en.s = 0.4 + Math.random() * 0.5;
+                en.isB = isB;
+                scene.add(en);
+                enemies.push(en);
+            }
+        }
+
+        function updateMovement() {
+            if (moveLeftFlag && player.position.x > -7.5) player.position.x -= 0.25;
+            if (moveRightFlag && player.position.x < 7.5) player.position.x += 0.25;
+        }
+
+        // التحكم باللوحة مفاتيح
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') {
+                moveLeftFlag = true;
+                e.preventDefault();
+            }
+            if (e.key === 'ArrowRight') {
+                moveRightFlag = true;
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft') moveLeftFlag = false;
+            if (e.key === 'ArrowRight') moveRightFlag = false;
+        });
+
+        function moveLeft(state) { moveLeftFlag = state; }
+        function moveRight(state) { moveRightFlag = state; }
+
+        function loop() {
+            if (!active || paused) return;
+
+            updateMovement();
+
+            if (baseSpeed + accel < cars[cur].top) {
+                accel += 0.00015;
+            }
+            let currentTotalSpeed = baseSpeed + accel;
+
+            spawn();
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const en = enemies[i];
+                en.position.z += en.s + (currentTotalSpeed * 0.6);
+                if (!en.sc && en.position.z > player.position.z) {
+                    en.sc = true;
+                    coins += 100;
+                    showB();
+                    save();
+                }
+                const collisionDist = en.isB ? 5.5 : 3;
+                if (Math.abs(en.position.z - player.position.z) < collisionDist && Math.abs(en.position.x - player.position.x) < 1.5) {
+                    active = false;
+                    alert("💥 تصادم! المسافة: " + Math.floor(dist));
+                    reset();
+                    return;
+                }
+                if (en.position.z > 30) {
+                    scene.remove(en);
+                    enemies.splice(i, 1);
+                }
+            }
+
+            dist += currentTotalSpeed * 12;
+            document.getElementById('c').innerText = Math.floor(coins);
+            document.getElementById('d').innerText = Math.floor(dist);
+            document.getElementById('s-display').innerText = Math.floor(currentTotalSpeed * 500);
+
+            ren.render(scene, cam);
+            gameLoopId = requestAnimationFrame(loop);
+        }
+
+        function tShop() {
+            paused = !paused;
+            document.getElementById('shop-ui').style.display = paused ? 'block' : 'none';
+            if (paused) draw();
+            else if (active) loop();
+        }
+
+        function draw() {
+            const g = document.getElementById('g');
+            g.innerHTML = cars.map((c, i) => `
+            <div class="card ${cur == i ? 'active' : ''}" onclick="buy(${i})">
+                <div style="background:#${c.c.toString(16)};height:15px;border-radius:5px"></div>
+                <h4 style="margin:8px 0 5px">${c.n}</h4>
+                <p style="margin:0;font-size:12px">${owned.includes(i) ? '✅ مملوكة' : '🪙 ' + c.p}</p>
+                <button style="background:${owned.includes(i) ? '#2ecc71' : '#f1c40f'}">${cur == i ? '✓ مختار' : (owned.includes(i) ? 'اختر' : 'شراء')}</button>
+            </div>
+        `).join('');
+        }
+
+        window.buy = i => {
+            if (owned.includes(i)) {
+                cur = i;
+                save();
+                buildP();
+                draw();
+            } else if (coins >= cars[i].p) {
+                coins -= cars[i].p;
+                owned.push(i);
+                cur = i;
+                save();
+                buildP();
+                draw();
+            }
+        };
+
+        function showB() {
+            const b = document.getElementById('bonus');
+            b.style.display = 'block';
+            setTimeout(() => b.style.display = 'none', 300);
+        }
+
+        function tPause() {
+            paused = !paused;
+            document.getElementById('p-btn').innerHTML = paused ? '▶ استئناف' : '⏸ إيقاف';
+            if (!paused && active) loop();
+        }
+
+        function reset() {
+            dist = 0;
+            accel = 0;
+            player.position.x = 0;
+            enemies.forEach(e => scene.remove(e));
+            enemies = [];
+            active = true;
+            paused = false;
+            loop();
+        }
+
+        function save() {
+            localStorage.setItem('carCoins', Math.floor(coins));
+            localStorage.setItem('ownedCars', JSON.stringify(owned));
+            localStorage.setItem('curCar', cur);
+        }
+
+        function goHome() {
+            window.location.href = "../index.html";
+        }
+
+        window.addEventListener('resize', () => {
+            cam.aspect = window.innerWidth / window.innerHeight;
+            cam.updateProjectionMatrix();
+            ren.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        loop();
+    </script>
+</body>
+
+</html>

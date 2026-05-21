@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>قناص الكرة - PC & Mobile</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            color: white;
+            text-align: center;
+            touch-action: none;
+        }
+
+        .stats {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            z-index: 10;
+            font-size: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 0;
+            pointer-events: none;
+            backdrop-filter: blur(5px);
+        }
+
+        .timer-bar {
+            position: absolute;
+            top: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 500px;
+            height: 12px;
+            background: #333;
+            border-radius: 6px;
+            overflow: hidden;
+            z-index: 10;
+        }
+
+        #progress {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #e74c3c, #f1c40f);
+            transition: width 0.1s linear;
+        }
+
+        .home-link {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #3498db;
+            text-decoration: none;
+            font-weight: bold;
+            border: 1px solid #3498db;
+            padding: 10px 25px;
+            border-radius: 30px;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            font-size: 16px;
+        }
+
+        .home-link:active {
+            background: #3498db;
+            color: white;
+        }
+
+        .pc-hint {
+            position: absolute;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #aaa;
+            z-index: 10;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        .mobile-tap {
+            position: absolute;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 20px;
+            border-radius: 30px;
+            font-size: 14px;
+            color: #f1c40f;
+            z-index: 10;
+            pointer-events: none;
+            display: none;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 768px) {
+            .pc-hint {
+                display: none;
+            }
+
+            .mobile-tap {
+                display: block;
+            }
+
+            .stats {
+                font-size: 16px;
+                top: 5px;
+            }
+
+            .timer-bar {
+                top: 60px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="stats">
+        🎯 النقاط: <span id="score" style="color: #f1c40f;">0</span>
+        | 🏆 الأعلى: <span id="highScore" style="color: #2ecc71;">0</span>
+    </div>
+
+    <div class="timer-bar">
+        <div id="progress"></div>
+    </div>
+
+    <div class="pc-hint">🖱️ اضغط على الكرة بالفأرة</div>
+    <div class="mobile-tap">👆 اضغط على الكرة بسرعة!</div>
+
+    <a href="../index.html" class="home-link">🏠 العودة للرئيسية</a>
+
+    <script>
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Stars
+        const starGeometry = new THREE.BufferGeometry();
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 1.2 });
+        const starVertices = [];
+        for (let i = 0; i < 3000; i++) {
+            starVertices.push((Math.random() - 0.5) * 2000, (Math.random() - 0.5) * 2000, (Math.random() - 0.5) * 1000);
+        }
+        starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+
+        const ballG = new THREE.SphereGeometry(1, 32, 32);
+        const ballM = new THREE.MeshPhongMaterial({ color: 0xe74c3c, emissive: 0x220000, shininess: 60 });
+        const ball = new THREE.Mesh(ballG, ballM);
+        scene.add(ball);
+
+        const light = new THREE.PointLight(0xffffff, 1.2);
+        light.position.set(5, 5, 5);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x444444));
+
+        const backLight = new THREE.PointLight(0xff6600, 0.5);
+        backLight.position.set(-3, 2, -5);
+        scene.add(backLight);
+
+        camera.position.z = 8;
+
+        let score = 0;
+        let highScore = localStorage.getItem("ball3DHighScore") || 0;
+        document.getElementById("highScore").innerText = highScore;
+
+        let timeLeft = 100;
+        let gameSpeed = 1.0;
+        let gameActive = true;
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function moveBall() {
+            ball.position.x = (Math.random() - 0.5) * 9;
+            ball.position.y = (Math.random() - 0.5) * 5.5;
+            ball.material.color.setHex(Math.random() * 0xffffff);
+            // تأثير اهتزاز بسيط
+            ball.scale.set(1.2, 1.2, 1.2);
+            setTimeout(() => ball.scale.set(1, 1, 1), 150);
+        }
+
+        function handleHit() {
+            if (!gameActive) return;
+            score++;
+            document.getElementById("score").innerText = score;
+            timeLeft = Math.min(timeLeft + 15, 100);
+            gameSpeed += 0.03;
+            moveBall();
+
+            // تأثير بصري
+            ball.material.emissiveIntensity = 0.5;
+            setTimeout(() => ball.material.emissiveIntensity = 0, 100);
+        }
+
+        function handleMiss() {
+            if (!gameActive) return;
+            timeLeft -= 12;
+        }
+
+        // للكمبيوتر - فأرة
+        window.addEventListener("click", (e) => {
+            if (!gameActive) return;
+
+            mouse.x = (e.clientX / renderer.domElement.clientWidth) * 2 - 1;
+            mouse.y = -(e.clientY / renderer.domElement.clientHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObject(ball);
+            if (intersects.length > 0) {
+                handleHit();
+            } else {
+                handleMiss();
+            }
+        });
+
+        // للهواتف - لمس
+        window.addEventListener("touchstart", (e) => {
+            e.preventDefault();
+            if (!gameActive) return;
+
+            const touch = e.touches[0];
+            mouse.x = (touch.clientX / renderer.domElement.clientWidth) * 2 - 1;
+            mouse.y = -(touch.clientY / renderer.domElement.clientHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObject(ball);
+            if (intersects.length > 0) {
+                handleHit();
+            } else {
+                handleMiss();
+            }
+        }, { passive: false });
+
+        function updateTimer() {
+            if (!gameActive) return;
+            timeLeft -= (gameSpeed * 0.6);
+            if (timeLeft < 0) timeLeft = 0;
+            document.getElementById("progress").style.width = timeLeft + "%";
+
+            if (timeLeft <= 0) {
+                gameActive = false;
+                if (score > highScore) {
+                    localStorage.setItem("ball3DHighScore", score);
+                    alert("👑 رقم قياسي جديد! 🎉\nنقاطك: " + score);
+                } else {
+                    alert("⏰ انتهى الوقت!\nنقاطك: " + score);
+                }
+                location.reload();
+            }
+        }
+
+        setInterval(updateTimer, 50);
+
+        let time = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.02;
+            ball.rotation.x += 0.03;
+            ball.rotation.y += 0.04;
+            stars.rotation.y += 0.0005;
+            stars.rotation.x += 0.0003;
+
+            // حركة خفيفة للكرة
+            ball.position.y += Math.sin(time) * 0.005;
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+
+        moveBall();
+    </script>
+</body>
+
+</html>
